@@ -186,6 +186,94 @@ namespace pjh::json
             return R::Err(std::move(found).unwrap_err());
         return detail::extract<T>(*found.unwrap(), detail::render_path(path));
     }
+
+    /**
+     * @brief Typed extraction of an object node along a path (Result form)
+     *
+     * Resolves the path with find_path_result and requires the resolved node to
+     * be a JSON object. On success the node itself is returned.
+     *
+     * @param root Root node to walk
+     * @param path Dotted/bracket path; empty = root
+     * @return Result holding the object node, or an AccessError: resolution
+     *         failures are forwarded unchanged, a non-object node yields
+     *         TypeMismatch with expected "object" and the node's actual kind
+     */
+    [[nodiscard]] inline pjh::result::Result<const Json *, AccessError>
+    get_object(const Json &root, std::string_view path)
+    {
+        using R = pjh::result::Result<const Json *, AccessError>;
+        auto found = find_path_result(root, path);
+        if (found.is_err())
+            return R::Err(std::move(found).unwrap_err());
+        const Json *node = found.unwrap();
+        if (!node->try_as_object())
+            return R::Err(AccessError(AccessErrorKind::TypeMismatch,
+                                      std::string(path), "object",
+                                      detail::type_name(*node)));
+        return R::Ok(node);
+    }
+
+    /**
+     * @brief Typed extraction of an array node along a path (Result form)
+     *
+     * Resolves the path with find_path_result and requires the resolved node to
+     * be a JSON array. On success the node itself is returned.
+     *
+     * @param root Root node to walk
+     * @param path Dotted/bracket path; empty = root
+     * @return Result holding the array node, or an AccessError: resolution
+     *         failures are forwarded unchanged, a non-array node yields
+     *         TypeMismatch with expected "array" and the node's actual kind
+     */
+    [[nodiscard]] inline pjh::result::Result<const Json *, AccessError>
+    get_array(const Json &root, std::string_view path)
+    {
+        using R = pjh::result::Result<const Json *, AccessError>;
+        auto found = find_path_result(root, path);
+        if (found.is_err())
+            return R::Err(std::move(found).unwrap_err());
+        const Json *node = found.unwrap();
+        if (!node->try_as_array())
+            return R::Err(AccessError(AccessErrorKind::TypeMismatch,
+                                      std::string(path), "array",
+                                      detail::type_name(*node)));
+        return R::Ok(node);
+    }
+
+    /**
+     * @brief Typed extraction along a path, falling back on a missing field
+     *
+     * Resolves the path and converts the node to T exactly like get_path. If the
+     * path resolves but the node is absent (AccessErrorKind::Missing), @p fallback
+     * is returned instead. Every other failure (type mismatch, out of range,
+     * invalid index, malformed path) is propagated unchanged, so a default never
+     * silently swallows a wrongly typed field.
+     *
+     * @tparam T bool, int64_t, float, double or std::string_view
+     * @param root Root node to walk
+     * @param path Dotted/bracket path; empty = root
+     * @param fallback value returned when the field is missing
+     * @return Result holding the converted value or @p fallback
+     */
+    template <class T>
+        requires(std::same_as<T, bool> || std::same_as<T, int64_t> ||
+                 std::same_as<T, float> || std::same_as<T, double> ||
+                 std::same_as<T, std::string_view>)
+    [[nodiscard]] pjh::result::Result<T, AccessError>
+    get_or(const Json &root, std::string_view path, T fallback)
+    {
+        using R = pjh::result::Result<T, AccessError>;
+        auto found = find_path_result(root, path);
+        if (found.is_err())
+        {
+            auto e = std::move(found).unwrap_err();
+            if (e.kind() == AccessErrorKind::Missing)
+                return R::Ok(std::move(fallback));
+            return R::Err(std::move(e));
+        }
+        return detail::extract<T>(*found.unwrap(), std::string(path));
+    }
 }
 
 #endif // INCLUDE_PJH_JSON_ACCESS_HPP

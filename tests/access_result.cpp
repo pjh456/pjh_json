@@ -156,6 +156,48 @@ TEST_CASE("Access: get_path type mismatch") {
     REQUIRE(m.unwrap_err().code == AccessErrorKind::Missing);
 }
 
+TEST_CASE("Access: get_object and get_array") {
+    auto doc = parse_copy(R"({"o":{"k":1},"a":[1,2],"s":"x"})");
+    const Json &root = doc.root();
+
+    auto o = get_object(root, "o");
+    REQUIRE(o.is_ok());
+    REQUIRE(o.unwrap()->try_as_object() != nullptr);
+
+    auto a = get_array(root, "a");
+    REQUIRE(a.is_ok());
+    REQUIRE(a.unwrap()->try_as_array() != nullptr);
+
+    auto om = get_object(root, "s");
+    REQUIRE(om.is_err());
+    REQUIRE(om.unwrap_err().code == AccessErrorKind::TypeMismatch);
+    REQUIRE(om.unwrap_err().expected == "object");
+    REQUIRE(om.unwrap_err().actual == "string");
+
+    auto am = get_array(root, "o");
+    REQUIRE(am.is_err());
+    REQUIRE(am.unwrap_err().expected == "array");
+    REQUIRE(am.unwrap_err().actual == "object");
+
+    // Resolution failure forwarded unchanged, not re-typed
+    REQUIRE(get_object(root, "z").unwrap_err().code == AccessErrorKind::Missing);
+}
+
+TEST_CASE("Access: get_or") {
+    auto doc = parse_copy(R"({"i":7,"s":"hi"})");
+    const Json &root = doc.root();
+
+    REQUIRE(get_or<int64_t>(root, "i", (int64_t)-1).unwrap() == (int64_t)7);
+    REQUIRE(get_or<int64_t>(root, "missing", (int64_t)-1).unwrap() == (int64_t)-1);
+    REQUIRE(get_or<std::string_view>(root, "missing", std::string_view("dflt"))
+                .unwrap() == "dflt");
+
+    // Present but wrong type: still an error, fallback not used
+    auto r = get_or<int64_t>(root, "s", (int64_t)-1);
+    REQUIRE(r.is_err());
+    REQUIRE(r.unwrap_err().code == AccessErrorKind::TypeMismatch);
+}
+
 TEST_CASE("Access: diagnostic render") {
     REQUIRE(pjh::result::render(ParseError("bad", 3)) == "bad");
     REQUIRE(pjh::result::render(TypeError("mismatch")) == "mismatch");

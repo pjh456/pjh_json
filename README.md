@@ -33,6 +33,8 @@ question you are answering:
 | read a number, converting if needed | `get<T>()` | throws `TypeError` (debug + release) | `T` |
 | probe a number, converting if needed | `try_get<T>()` | `nullopt` | `optional<T>` |
 | resolve a field path | `find_path_result()` / `get_path<T>()` | `Result<_, AccessError>` | node / `T` |
+| resolve a path and require a container | `get_object()` / `get_array()` | `Result<_, AccessError>` | node |
+| resolve a path, default on a missing field | `get_or<T>()` | `Result<_, AccessError>` | `T` |
 
 `is_*()` (`is_null`, `is_boolean`, `is_int`, `is_integer`, `is_float`,
 `is_number`, `is_string`, `is_array`, `is_object`) tests the stored slot
@@ -65,7 +67,10 @@ Strings have no node-level `get<T>`: use `as_string()` / `as_string_strict()` /
 `try_as_string()`. `get_path<std::string_view>` is the path-based string
 channel. To resolve a path, `at_path()` throws, `find_path()` returns
 `nullptr`, and `find_path_result()` / `get_path<T>()` return a
-`Result<_, AccessError>` carrying the failing field path.
+`Result<_, AccessError>` carrying the failing field path. `get_object()` /
+`get_array()` additionally require the resolved node to be of that kind
+(`TypeMismatch` otherwise), and `get_or<T>()` returns a fallback only when the
+field is missing — a present but wrongly typed value is still an error.
 
 ## Example
 
